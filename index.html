@@ -1,0 +1,371 @@
+import { useState } from "react";
+
+const ROLES = [
+  { id: "sales", label: "Sales & Account Management", icon: "🤝" },
+  { id: "marketing", label: "Marketing", icon: "📣" },
+  { id: "ops", label: "Operations & Logistics", icon: "⚙️" },
+  { id: "finance", label: "Finance", icon: "📊" },
+  { id: "general", label: "All Roles", icon: "✦" },
+];
+
+const TASKS = {
+  sales: [
+    { id: "followup", label: "Post-meeting follow-up email", prompt: "Draft a professional follow-up email after a pricing negotiation meeting with a client. Tone: firm but constructive and relationship-focused. The key outcome was [describe what was agreed or left open]. Keep it under 150 words." },
+    { id: "clientbrief", label: "Pre-meeting client brief", prompt: "Create a concise pre-meeting brief for a meeting with [client name, e.g. a major fashion retailer]. Include: their likely priorities, typical pain points for a buyer in this category, and 3 questions I should ask to understand their supply chain needs." },
+    { id: "objection", label: "Handle a client objection", prompt: "A client has pushed back on our price increase, saying: '[paste their objection]'. Draft a professional and confident response that acknowledges their concern, explains our reasoning, and keeps the relationship intact." },
+    { id: "proposal", label: "Proposal summary paragraph", prompt: "Write a 3-paragraph executive summary for a proposal to [client name]. Our offer is [briefly describe: product, scope, benefit]. Tone: consultative and precise. Lead with client benefit, not product features." },
+    { id: "recap", label: "Meeting notes into action items", prompt: "Summarise the following meeting notes in 5 bullet points. Highlight open action items, who owns each, and any agreed timelines. [paste your notes below]" },
+  ],
+  marketing: [
+    { id: "linkedin", label: "LinkedIn post draft", prompt: "Write a LinkedIn post for Mainetti about [topic, e.g. a sustainability milestone / product launch / industry trend]. Tone: confident, insight-led, not promotional. Open with a sharp hook. Keep it under 200 words. No hashtags in the body." },
+    { id: "exec_memo", label: "Executive memo", prompt: "Write a McKinsey-style executive memo on the following topic: [topic]. Structure: situation, finding, recommendation. Keep each section to 2-3 sentences. The audience is senior leadership who want a decision, not background." },
+    { id: "product_desc", label: "Product description", prompt: "Write a 100-word product description for [product name, e.g. a garment hanger or flexible packaging solution]. Lead with the client benefit. Tone: refined, B2B, no jargon. Avoid the word 'innovative'." },
+    { id: "summary", label: "Summarise a long document", prompt: "Summarise the following document in 5 bullet points. Focus on: key findings, commercial implications, and any actions recommended. [paste document text below]" },
+    { id: "translate", label: "Translate a communication", prompt: "Translate the following text into [French / German / Italian / Spanish — choose one or more]. Keep the professional tone intact. Do not over-localise idioms. [paste text below]" },
+  ],
+  ops: [
+    { id: "supplier", label: "Supplier communication", prompt: "Draft a professional email to a supplier regarding [issue: e.g. a delay, a quality concern, or a delivery confirmation]. Tone: direct but constructive. State clearly what we need and by when." },
+    { id: "sop", label: "Standard operating procedure", prompt: "Write a step-by-step standard operating procedure for [process name]. Target audience: team members who are doing this for the first time. Use numbered steps. Keep language simple and action-oriented." },
+    { id: "escalation", label: "Escalation email", prompt: "Draft an escalation email to [internal stakeholder or supplier] regarding [issue]. The issue has been ongoing since [date/timeframe]. Tone: factual, professional, and firm. Include: what the issue is, impact, what we need, and by when." },
+    { id: "meeting_recap", label: "Meeting recap", prompt: "Summarise the following meeting in 5 bullet points. Focus on decisions made, open items, and who owns each action. [paste your notes or transcript below]" },
+    { id: "timeline", label: "Project timeline summary", prompt: "Write a brief timeline summary for the following project: [project description]. List the key milestones in chronological order. Highlight anything currently at risk or behind schedule." },
+  ],
+  finance: [
+    { id: "price_narrative", label: "Price increase justification", prompt: "Write a clear, professional paragraph explaining a price increase to a client. The reason is [e.g. resin cost increase, energy surcharge, supply chain pressure]. Tone: transparent and matter-of-fact. Do not apologise. Anchor to market conditions." },
+    { id: "exec_summary", label: "Financial summary paragraph", prompt: "Write a one-paragraph executive summary of the following financial data or situation: [describe or paste data]. Audience: senior leadership. Focus on what changed, why it matters, and what decision is needed." },
+    { id: "benchmark", label: "Benchmark explanation", prompt: "Explain the following benchmark or market index to a non-technical audience in 3 sentences: [e.g. Platts HDPE benchmark, resin price index]. Avoid jargon. Focus on what it measures and why it matters to our pricing." },
+    { id: "data_clean", label: "Reformat or clean data description", prompt: "I have a dataset with the following columns: [list columns]. Some rows have [describe issues: missing values, inconsistent formats, duplicates]. Suggest a step-by-step approach to clean and standardise this data in Excel." },
+  ],
+  general: [
+    { id: "email_review", label: "Improve an email draft", prompt: "Review the following email and suggest where the tone could be clearer, more professional, or more direct. Flag any sentences that are vague or could be misread. [paste your draft below]" },
+    { id: "translate_any", label: "Translate text", prompt: "Translate the following into [target language]. Maintain a professional business tone. [paste text below]" },
+    { id: "explain", label: "Explain a concept simply", prompt: "Explain [concept or term] to someone who works in business but has no background in [relevant field]. Use plain language. Keep it to 3-4 sentences maximum." },
+    { id: "rewrite", label: "Rewrite for clarity", prompt: "Rewrite the following text to be clearer and more concise. Remove filler phrases. Keep all key information. Target length: [shorter / same / slightly longer]. [paste text below]" },
+    { id: "agenda", label: "Meeting agenda", prompt: "Create a meeting agenda for a [duration] meeting on the topic of [meeting topic]. Attendees are: [list roles or names]. Include time allocations for each agenda item and a note on the desired outcome of the meeting." },
+  ],
+};
+
+const RULES = [
+  { type: "do", text: "Use Copilot Chat (inside Teams or Microsoft 365) — not free ChatGPT" },
+  { type: "do", text: "Edit the prompt before sending — replace placeholders in [brackets]" },
+  { type: "do", text: "Review all output before sharing externally — you are responsible for what you send" },
+  { type: "dont", text: "Paste client names, pricing, or contracts into tools outside Microsoft 365" },
+  { type: "dont", text: "Send AI output without reading it — hallucinations happen" },
+  { type: "dont", text: "Expect Copilot to know Mainetti's internal data — it does not have access" },
+];
+
+export default function PromptBuilder() {
+  const [selectedRole, setSelectedRole] = useState(null);
+  const [selectedTask, setSelectedTask] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const [activeTab, setActiveTab] = useState("builder");
+
+  const currentPrompt = selectedRole && selectedTask
+    ? TASKS[selectedRole]?.find(t => t.id === selectedTask)?.prompt
+    : null;
+
+  function handleCopy() {
+    if (currentPrompt) {
+      navigator.clipboard.writeText(currentPrompt).then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      });
+    }
+  }
+
+  function handleRoleSelect(roleId) {
+    setSelectedRole(roleId);
+    setSelectedTask(null);
+    setCopied(false);
+  }
+
+  const progressStep = !selectedRole ? 1 : !selectedTask ? 2 : 3;
+
+  return (
+    <div style={{
+      fontFamily: "'Segoe UI', Arial, sans-serif",
+      background: "#F4F1EC",
+      minHeight: "100vh",
+      padding: "0",
+      color: "#222",
+    }}>
+      {/* Header */}
+      <div style={{
+        background: "#000",
+        padding: "20px 32px 16px",
+        borderBottom: "1px solid #333",
+      }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
+          <span style={{ color: "#E6E0D8", fontSize: 11, letterSpacing: 4, fontWeight: 600 }}>MAINETTI</span>
+          <span style={{ color: "#555", fontSize: 11, letterSpacing: 2 }}>AI TASKFORCE</span>
+        </div>
+        <div style={{ color: "#fff", fontSize: 20, fontWeight: 700, marginTop: 6, letterSpacing: -0.5 }}>
+          Copilot Chat prompt builder
+        </div>
+        <div style={{ color: "#888", fontSize: 12, marginTop: 4 }}>
+          Pick your role. Pick a task. Copy a ready-to-use prompt.
+        </div>
+      </div>
+
+      {/* Tab nav */}
+      <div style={{ background: "#fff", borderBottom: "1px solid #E6E0D8", display: "flex", padding: "0 32px" }}>
+        {[["builder", "Prompt builder"], ["rules", "Data rules"]].map(([id, label]) => (
+          <button
+            key={id}
+            onClick={() => setActiveTab(id)}
+            style={{
+              background: "none",
+              border: "none",
+              padding: "14px 0",
+              marginRight: 28,
+              fontSize: 13,
+              fontWeight: activeTab === id ? 700 : 400,
+              color: activeTab === id ? "#000" : "#888",
+              borderBottom: activeTab === id ? "2px solid #000" : "2px solid transparent",
+              cursor: "pointer",
+              letterSpacing: 0.3,
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div style={{ maxWidth: 900, margin: "0 auto", padding: "28px 24px" }}>
+
+        {activeTab === "builder" && (
+          <>
+            {/* Progress indicator */}
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 28 }}>
+              {[["1", "Choose your role"], ["2", "Choose a task"], ["3", "Copy the prompt"]].map(([num, lbl], i) => (
+                <div key={num} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={{
+                    width: 26, height: 26, borderRadius: "50%",
+                    background: progressStep > i ? "#000" : progressStep === i + 1 ? "#222" : "#ccc",
+                    color: progressStep >= i + 1 ? "#fff" : "#999",
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                    fontSize: 11, fontWeight: 700, flexShrink: 0,
+                  }}>{progressStep > i + 1 ? "✓" : num}</div>
+                  <span style={{ fontSize: 12, color: progressStep === i + 1 ? "#000" : "#999", fontWeight: progressStep === i + 1 ? 600 : 400 }}>{lbl}</span>
+                  {i < 2 && <div style={{ width: 24, height: 1, background: "#ccc", marginLeft: 4 }} />}
+                </div>
+              ))}
+            </div>
+
+            {/* Step 1: Role selection */}
+            <div style={{ marginBottom: 28 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: "#888", letterSpacing: 2, marginBottom: 12 }}>STEP 1 — YOUR ROLE</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                {ROLES.map(role => (
+                  <button
+                    key={role.id}
+                    onClick={() => handleRoleSelect(role.id)}
+                    style={{
+                      padding: "10px 18px",
+                      borderRadius: 4,
+                      border: selectedRole === role.id ? "2px solid #000" : "1.5px solid #CBBCA5",
+                      background: selectedRole === role.id ? "#000" : "#fff",
+                      color: selectedRole === role.id ? "#fff" : "#333",
+                      cursor: "pointer",
+                      fontSize: 13,
+                      fontWeight: selectedRole === role.id ? 600 : 400,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      transition: "all 0.15s",
+                    }}
+                  >
+                    <span>{role.icon}</span>
+                    <span>{role.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Step 2: Task selection */}
+            {selectedRole && (
+              <div style={{ marginBottom: 28 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "#888", letterSpacing: 2, marginBottom: 12 }}>STEP 2 — YOUR TASK</div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {TASKS[selectedRole].map(task => (
+                    <button
+                      key={task.id}
+                      onClick={() => { setSelectedTask(task.id); setCopied(false); }}
+                      style={{
+                        padding: "13px 18px",
+                        borderRadius: 4,
+                        border: selectedTask === task.id ? "2px solid #000" : "1.5px solid #CBBCA5",
+                        background: selectedTask === task.id ? "#000" : "#fff",
+                        color: selectedTask === task.id ? "#fff" : "#333",
+                        cursor: "pointer",
+                        fontSize: 13,
+                        fontWeight: selectedTask === task.id ? 600 : 400,
+                        textAlign: "left",
+                        transition: "all 0.15s",
+                      }}
+                    >
+                      {task.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Step 3: Prompt output */}
+            {currentPrompt && (
+              <div style={{ marginBottom: 8 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "#888", letterSpacing: 2, marginBottom: 12 }}>STEP 3 — YOUR PROMPT</div>
+                <div style={{
+                  background: "#fff",
+                  border: "1.5px solid #CBBCA5",
+                  borderRadius: 4,
+                  padding: "20px 22px",
+                  position: "relative",
+                }}>
+                  <div style={{
+                    fontSize: 10, fontWeight: 700, color: "#AAAAAA",
+                    letterSpacing: 3, marginBottom: 14,
+                  }}>COPY INTO COPILOT CHAT</div>
+                  <p style={{
+                    margin: 0,
+                    fontSize: 14,
+                    lineHeight: 1.7,
+                    color: "#111",
+                    whiteSpace: "pre-wrap",
+                  }}>{currentPrompt}</p>
+
+                  <div style={{ display: "flex", gap: 12, marginTop: 20, alignItems: "center" }}>
+                    <button
+                      onClick={handleCopy}
+                      style={{
+                        padding: "10px 22px",
+                        background: copied ? "#2E7D32" : "#000",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: 4,
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        transition: "background 0.2s",
+                        letterSpacing: 0.3,
+                      }}
+                    >
+                      {copied ? "✓ Copied" : "Copy prompt"}
+                    </button>
+                    <span style={{ fontSize: 12, color: "#888" }}>
+                      Then open Copilot Chat in Teams, paste, and replace text in [brackets]
+                    </span>
+                  </div>
+                </div>
+
+                <div style={{
+                  marginTop: 14,
+                  background: "#FFF8E7",
+                  border: "1.5px solid #E6D8A0",
+                  borderRadius: 4,
+                  padding: "12px 16px",
+                  fontSize: 12,
+                  color: "#7A6000",
+                  lineHeight: 1.6,
+                }}>
+                  <strong>Before you send:</strong> Replace all text in [brackets] with your real information. Review the full output before sharing with a client or colleague. You are responsible for what you send.
+                </div>
+              </div>
+            )}
+
+            {/* Empty state */}
+            {!selectedRole && (
+              <div style={{
+                textAlign: "center",
+                padding: "60px 40px",
+                background: "#fff",
+                border: "1.5px dashed #CBBCA5",
+                borderRadius: 4,
+                color: "#999",
+              }}>
+                <div style={{ fontSize: 32, marginBottom: 12 }}>✦</div>
+                <div style={{ fontSize: 14, fontWeight: 600, color: "#888" }}>Select your role above to get started</div>
+                <div style={{ fontSize: 12, marginTop: 6 }}>You'll get 5 tailored prompts you can copy directly into Copilot Chat</div>
+              </div>
+            )}
+          </>
+        )}
+
+        {activeTab === "rules" && (
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#888", letterSpacing: 2, marginBottom: 20 }}>QUICK REFERENCE — DATA RULES</div>
+
+            {RULES.filter(r => r.type === "do").length > 0 && (
+              <>
+                <div style={{ fontSize: 12, fontWeight: 700, color: "#2E7D32", letterSpacing: 1.5, marginBottom: 10 }}>DO</div>
+                {RULES.filter(r => r.type === "do").map((rule, i) => (
+                  <div key={i} style={{
+                    display: "flex", gap: 14, alignItems: "flex-start",
+                    background: "#F1FBF1",
+                    border: "1.5px solid #A5D6A7",
+                    borderRadius: 4, padding: "12px 16px", marginBottom: 8,
+                    fontSize: 13, color: "#1B5E20", lineHeight: 1.6,
+                  }}>
+                    <span style={{ fontWeight: 700, flexShrink: 0 }}>✓</span>
+                    <span>{rule.text}</span>
+                  </div>
+                ))}
+                <div style={{ height: 20 }} />
+              </>
+            )}
+
+            <div style={{ fontSize: 12, fontWeight: 700, color: "#C62828", letterSpacing: 1.5, marginBottom: 10 }}>DON'T</div>
+            {RULES.filter(r => r.type === "dont").map((rule, i) => (
+              <div key={i} style={{
+                display: "flex", gap: 14, alignItems: "flex-start",
+                background: "#FFF5F5",
+                border: "1.5px solid #FFCDD2",
+                borderRadius: 4, padding: "12px 16px", marginBottom: 8,
+                fontSize: 13, color: "#7f1515", lineHeight: 1.6,
+              }}>
+                <span style={{ fontWeight: 700, flexShrink: 0 }}>✕</span>
+                <span>{rule.text}</span>
+              </div>
+            ))}
+
+            <div style={{
+              marginTop: 32,
+              background: "#fff",
+              border: "1.5px solid #E6E0D8",
+              borderRadius: 4,
+              padding: "20px 22px",
+            }}>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 2, color: "#888", marginBottom: 12 }}>WHERE TO FIND COPILOT CHAT</div>
+              {[
+                ["In Teams", "Look for the Copilot icon in the left sidebar, or search 'Copilot' in the Teams search bar"],
+                ["In browser", "Go to copilot.microsoft.com and sign in with your Mainetti Microsoft account"],
+                ["In Microsoft 365", "Visit microsoft365.com — the Copilot icon appears in the left navigation"],
+                ["Can't find it?", "Reach out to Christian Sanfiel or Ivan Weiss and we'll help you get access"],
+              ].map(([label, desc]) => (
+                <div key={label} style={{ display: "flex", gap: 16, marginBottom: 10, fontSize: 13, lineHeight: 1.6 }}>
+                  <span style={{ fontWeight: 700, color: "#000", minWidth: 130, flexShrink: 0 }}>{label}</span>
+                  <span style={{ color: "#444" }}>{desc}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+      </div>
+
+      {/* Footer */}
+      <div style={{
+        borderTop: "1px solid #CBBCA5",
+        padding: "14px 32px",
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        background: "#E6E0D8",
+        marginTop: 20,
+      }}>
+        <span style={{ fontSize: 11, color: "#777", letterSpacing: 1 }}>MAINETTI AI TASKFORCE — APRIL 2026</span>
+        <span style={{ fontSize: 11, color: "#777" }}>C O N F I D E N T I A L</span>
+      </div>
+    </div>
+  );
+}
